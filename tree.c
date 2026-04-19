@@ -228,6 +228,8 @@ static int write_tree_level(const IndexEntry *entries, int count, const char *pr
 }
 
 int tree_from_index(ObjectID *id_out) {
+    memset(id_out, 0, sizeof(*id_out));
+
     Index index;
     if (load_index_entries(&index) != 0) return -1;
 
