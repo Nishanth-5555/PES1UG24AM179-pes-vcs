@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <errno.h>
 #include <openssl/evp.h>
 
 // ─── PROVIDED ────────────────────────────────────────────────────────────────
@@ -94,9 +95,89 @@ int object_exists(const ObjectID *id) {
 //
 // Returns 0 on success, -1 on error.
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out) {
-    // TODO: Implement
-    (void)type; (void)data; (void)len; (void)id_out;
-    return -1;
+    static const char *type_names[] = {"blob", "tree", "commit"};
+    char header[64];
+    int header_len = snprintf(header, sizeof(header), "%s %zu", type_names[type], len) + 1;
+    size_t total_len = (size_t)header_len + len;
+
+    uint8_t *full_object = malloc(total_len);
+    if (!full_object) return -1;
+
+    memcpy(full_object, header, (size_t)header_len);
+    if (len > 0) memcpy(full_object + header_len, data, len);
+
+    compute_hash(full_object, total_len, id_out);
+    if (object_exists(id_out)) {
+        free(full_object);
+        return 0;
+    }
+
+    mkdir(OBJECTS_DIR, 0755);
+
+    char final_path[512];
+    object_path(id_out, final_path, sizeof(final_path));
+
+    char shard_dir[512];
+    snprintf(shard_dir, sizeof(shard_dir), "%s", final_path);
+    char *slash = strrchr(shard_dir, '/');
+    if (!slash) {
+        free(full_object);
+        return -1;
+    }
+    *slash = '\0';
+    if (mkdir(shard_dir, 0755) != 0 && errno != EEXIST) {
+        free(full_object);
+        return -1;
+    }
+
+    char temp_path[560];
+    snprintf(temp_path, sizeof(temp_path), "%s.tmp.%ld", final_path, (long)getpid());
+
+    int fd = open(temp_path, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (fd < 0) {
+        free(full_object);
+        return -1;
+    }
+
+    size_t written = 0;
+    while (written < total_len) {
+        ssize_t rc = write(fd, full_object + written, total_len - written);
+        if (rc <= 0) {
+            close(fd);
+            unlink(temp_path);
+            free(full_object);
+            return -1;
+        }
+        written += (size_t)rc;
+    }
+
+    if (fsync(fd) != 0) {
+        close(fd);
+        unlink(temp_path);
+        free(full_object);
+        return -1;
+    }
+
+    if (close(fd) != 0) {
+        unlink(temp_path);
+        free(full_object);
+        return -1;
+    }
+
+    if (rename(temp_path, final_path) != 0) {
+        unlink(temp_path);
+        free(full_object);
+        return -1;
+    }
+
+    int dir_fd = open(shard_dir, O_RDONLY | O_DIRECTORY);
+    if (dir_fd >= 0) {
+        fsync(dir_fd);
+        close(dir_fd);
+    }
+
+    free(full_object);
+    return 0;
 }
 
 // Read an object from the store.
@@ -122,7 +203,89 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
 // The caller is responsible for calling free(*data_out).
 // Returns 0 on success, -1 on error (file not found, corrupt, etc.).
 int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_t *len_out) {
-    // TODO: Implement
-    (void)id; (void)type_out; (void)data_out; (void)len_out;
-    return -1;
+    char path[512];
+    object_path(id, path, sizeof(path));
+
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return -1;
+    }
+    long file_size = ftell(f);
+    if (file_size < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return -1;
+    }
+
+    uint8_t *buffer = malloc((size_t)file_size);
+    if (!buffer) {
+        fclose(f);
+        return -1;
+    }
+
+    if (fread(buffer, 1, (size_t)file_size, f) != (size_t)file_size) {
+        free(buffer);
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+
+    const uint8_t *null_byte = memchr(buffer, '\0', (size_t)file_size);
+    if (!null_byte) {
+        free(buffer);
+        return -1;
+    }
+
+    size_t header_len = (size_t)(null_byte - buffer);
+    char header[64];
+    if (header_len >= sizeof(header)) {
+        free(buffer);
+        return -1;
+    }
+    memcpy(header, buffer, header_len);
+    header[header_len] = '\0';
+
+    char type_name[16];
+    size_t data_len = 0;
+    if (sscanf(header, "%15s %zu", type_name, &data_len) != 2) {
+        free(buffer);
+        return -1;
+    }
+
+    ObjectType parsed_type;
+    if (strcmp(type_name, "blob") == 0) parsed_type = OBJ_BLOB;
+    else if (strcmp(type_name, "tree") == 0) parsed_type = OBJ_TREE;
+    else if (strcmp(type_name, "commit") == 0) parsed_type = OBJ_COMMIT;
+    else {
+        free(buffer);
+        return -1;
+    }
+
+    size_t payload_offset = header_len + 1;
+    if (payload_offset + data_len != (size_t)file_size) {
+        free(buffer);
+        return -1;
+    }
+
+    ObjectID actual_id;
+    compute_hash(buffer, (size_t)file_size, &actual_id);
+    if (memcmp(actual_id.hash, id->hash, HASH_SIZE) != 0) {
+        free(buffer);
+        return -1;
+    }
+
+    void *payload = malloc(data_len > 0 ? data_len : 1);
+    if (!payload) {
+        free(buffer);
+        return -1;
+    }
+    if (data_len > 0) memcpy(payload, buffer + payload_offset, data_len);
+
+    *type_out = parsed_type;
+    *data_out = payload;
+    *len_out = data_len;
+    free(buffer);
+    return 0;
 }
