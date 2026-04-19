@@ -184,10 +184,10 @@ static int write_tree_level(const IndexEntry *entries, int count, const char *pr
         if (*remainder == '\0') continue;
 
         const char *slash = strchr(remainder, '/');
-        TreeEntry *tree_entry = &tree.entries[tree.count];
 
         if (!slash) {
             if (tree.count >= MAX_TREE_ENTRIES) return -1;
+            TreeEntry *tree_entry = &tree.entries[tree.count];
             tree_entry->mode = entries[i].mode;
             tree_entry->hash = entries[i].hash;
             snprintf(tree_entry->name, sizeof(tree_entry->name), "%s", remainder);
@@ -200,6 +200,7 @@ static int write_tree_level(const IndexEntry *entries, int count, const char *pr
         if (strncmp(last_dir, remainder, dir_len) == 0 && last_dir[dir_len] == '\0') continue;
 
         if (tree.count >= MAX_TREE_ENTRIES) return -1;
+        TreeEntry *tree_entry = &tree.entries[tree.count];
 
         char dir_name[256];
         memcpy(dir_name, remainder, dir_len);
