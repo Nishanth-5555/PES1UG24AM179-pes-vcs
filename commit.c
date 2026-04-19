@@ -209,7 +209,9 @@ int commit_create(const char *message, ObjectID *commit_id_out) {
 
     int author_written = snprintf(commit.author, sizeof(commit.author), "%s", pes_author());
     if (author_written < 0 || (size_t)author_written >= sizeof(commit.author)) return -1;
-    commit.timestamp = (uint64_t)time(NULL);
+    time_t now = time(NULL);
+    if (now == (time_t)-1) return -1;
+    commit.timestamp = (uint64_t)now;
     int message_written = snprintf(commit.message, sizeof(commit.message), "%s", message);
     if (message_written < 0 || (size_t)message_written >= sizeof(commit.message)) return -1;
 
