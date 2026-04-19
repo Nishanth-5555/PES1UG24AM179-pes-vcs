@@ -61,6 +61,16 @@ int object_exists(const ObjectID *id) {
     return access(path, F_OK) == 0;
 }
 
+static int write_all(int fd, const uint8_t *buf, size_t len) {
+    size_t written = 0;
+    while (written < len) {
+        ssize_t rc = write(fd, buf + written, len - written);
+        if (rc <= 0) return -1;
+        written += (size_t)rc;
+    }
+    return 0;
+}
+
 // ─── TODO: Implement these ──────────────────────────────────────────────────
 
 // Write an object to the store.
@@ -144,16 +154,11 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
         return -1;
     }
 
-    size_t written = 0;
-    while (written < total_len) {
-        ssize_t rc = write(fd, full_object + written, total_len - written);
-        if (rc <= 0) {
-            close(fd);
-            unlink(temp_path);
-            free(full_object);
-            return -1;
-        }
-        written += (size_t)rc;
+    if (write_all(fd, full_object, total_len) != 0) {
+        close(fd);
+        unlink(temp_path);
+        free(full_object);
+        return -1;
     }
 
     if (fsync(fd) != 0) {
