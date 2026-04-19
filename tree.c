@@ -207,7 +207,8 @@ static int write_tree_level(const IndexEntry *entries, int count, const char *pr
         dir_name[dir_len] = '\0';
 
         char child_prefix[768];
-        snprintf(child_prefix, sizeof(child_prefix), "%s%s/", prefix, dir_name);
+        int prefix_written = snprintf(child_prefix, sizeof(child_prefix), "%s%s/", prefix, dir_name);
+        if (prefix_written < 0 || (size_t)prefix_written >= sizeof(child_prefix)) return -1;
 
         tree_entry->mode = MODE_DIR;
         snprintf(tree_entry->name, sizeof(tree_entry->name), "%s", dir_name);
