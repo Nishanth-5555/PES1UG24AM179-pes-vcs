@@ -146,9 +146,13 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     }
 
     char temp_path[560];
-    snprintf(temp_path, sizeof(temp_path), "%s.tmp.%ld", final_path, (long)getpid());
-
-    int fd = open(temp_path, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    int fd = -1;
+    for (int attempt = 0; attempt < 16; attempt++) {
+        snprintf(temp_path, sizeof(temp_path), "%s.tmp.%ld.%d", final_path, (long)getpid(), attempt);
+        fd = open(temp_path, O_CREAT | O_WRONLY | O_TRUNC | O_EXCL, 0644);
+        if (fd >= 0) break;
+        if (errno != EEXIST) break;
+    }
     if (fd < 0) {
         free(full_object);
         return -1;
