@@ -1,0 +1,32 @@
+$ ./pes init
+Initialized empty PES repository in .pes/
+$ printf "hello\n" > file1.txt
+$ printf "world\n" > file2.txt
+$ ./pes add file1.txt file2.txt
+$ ./pes status
+Staged changes:
+  staged:     file1.txt
+  staged:     file2.txt
+
+Unstaged changes:
+  (nothing to show)
+
+Untracked files:
+  untracked:  Makefile
+  untracked:  commit.c
+  untracked:  test_tree.c
+  untracked:  index.c
+  untracked:  index.h
+  untracked:  test_sequence.sh
+  untracked:  tree.h
+  untracked:  .gitignore
+  untracked:  test_tree
+  untracked:  test_objects.c
+  untracked:  commit.h
+  untracked:  object.c
+  untracked:  pes.c
+  untracked:  pes.h
+  untracked:  test_objects
+  untracked:  tree.c
+  untracked:  README.md
+
