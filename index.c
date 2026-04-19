@@ -278,6 +278,8 @@ int index_add(Index *index, const char *path) {
         entry = &index->entries[index->count++];
     }
 
+    if (strlen(path) >= sizeof(entry->path)) return -1;
+
     entry->mode = (st.st_mode & S_IXUSR) ? 0100755 : 0100644;
     entry->hash = blob_id;
     entry->mtime_sec = (uint64_t)st.st_mtime;
