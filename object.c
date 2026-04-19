@@ -97,7 +97,12 @@ int object_exists(const ObjectID *id) {
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out) {
     static const char *type_names[] = {"blob", "tree", "commit"};
     char header[64];
-    int header_len = snprintf(header, sizeof(header), "%s %zu", type_names[type], len) + 1;
+    if (type < OBJ_BLOB || type > OBJ_COMMIT) return -1;
+
+    int header_chars = snprintf(header, sizeof(header), "%s %zu", type_names[type], len);
+    if (header_chars < 0 || (size_t)header_chars >= sizeof(header) - 1) return -1;
+
+    int header_len = header_chars + 1;
     size_t total_len = (size_t)header_len + len;
 
     uint8_t *full_object = malloc(total_len);
