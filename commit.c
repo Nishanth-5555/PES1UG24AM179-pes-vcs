@@ -204,9 +204,11 @@ int commit_create(const char *message, ObjectID *commit_id_out) {
         commit.has_parent = 1;
     }
 
-    snprintf(commit.author, sizeof(commit.author), "%s", pes_author());
+    int author_written = snprintf(commit.author, sizeof(commit.author), "%s", pes_author());
+    if (author_written < 0 || (size_t)author_written >= sizeof(commit.author)) return -1;
     commit.timestamp = (uint64_t)time(NULL);
-    snprintf(commit.message, sizeof(commit.message), "%s", message);
+    int message_written = snprintf(commit.message, sizeof(commit.message), "%s", message);
+    if (message_written < 0 || (size_t)message_written >= sizeof(commit.message)) return -1;
 
     void *serialized = NULL;
     size_t serialized_len = 0;
