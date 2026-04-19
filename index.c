@@ -25,6 +25,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 
 // Forward declaration (implemented in object.c)
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out);
@@ -245,6 +246,7 @@ int index_save(const Index *index) {
 int index_add(Index *index, const char *path) {
     struct stat st;
     if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+    if ((uintmax_t)st.st_size > UINT32_MAX) return -1;
 
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
