@@ -194,6 +194,9 @@ int head_update(const ObjectID *new_commit) {
 //
 // Returns 0 on success, -1 on error.
 int commit_create(const char *message, ObjectID *commit_id_out) {
+    memset(commit_id_out, 0, sizeof(*commit_id_out));
+    if (!message || !message[0]) return -1;
+
     Commit commit = {0};
     if (tree_from_index(&commit.tree) != 0) return -1;
 
